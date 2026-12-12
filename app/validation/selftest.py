@@ -20,8 +20,9 @@ def run_macos(report):
         from app.validation.bundle import verify_bundle
         result["bundle"] = verify_bundle(Path(sys.executable).parents[1] / "Resources")
     shipped = result.get("bundle", {}).get("firmware_included", not getattr(sys, "frozen", False))
-    if shipped and any(item["available"] for item in catalog()):
-        assert all(item["available"] for item in catalog()), "Payload verification failed"
+    stock = [item for item in catalog() if item["version"][0].isdigit()]  # DI/VG images are private and optional
+    if shipped and any(item["available"] for item in stock):
+        assert all(item["available"] for item in stock), "Payload verification failed"
     result["libusb"] = MacDevice._backend() is not None
     assert result["libusb"], "libusb is not available"
     with tempfile.TemporaryDirectory() as folder:

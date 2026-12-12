@@ -28,7 +28,8 @@ def verify_macos_bundle(folder):
         raise ValueError("Missing required bundle entries: native/libusb")
     required = {"web/index.html", "web/splash.html"}
     if with_firmware:
-        required |= {f"firmware/{v}.bin" for v in VERSIONS} | {f"firmware/{DI_FILENAME}", f"firmware/{VG_FILENAME}"}
+        # The public stock images are mandatory; the DI and VG images are private and optional.
+        required |= {f"firmware/{v}.bin" for v in VERSIONS}
     if not required.issubset(entries):
         raise ValueError("Missing required bundle entries: " + ", ".join(sorted(required - entries.keys())))
     for relative, expected in entries.items():
@@ -42,10 +43,9 @@ def verify_macos_bundle(folder):
         for version, digest in zip(VERSIONS, HASHES):
             if file_hash(folder / f"firmware/{version}.bin") != digest.lower():
                 raise ValueError("Unrecognized firmware image: " + version)
-        if file_hash(folder / f"firmware/{DI_FILENAME}") != DI_SHA256.lower():
-            raise ValueError("Unrecognized original DI firmware image")
-        if file_hash(folder / f"firmware/{VG_FILENAME}") != VG_SHA256.lower():
-            raise ValueError("Unrecognized VG-RX1HS firmware image")
+        for name, digest in ((DI_FILENAME, DI_SHA256), (VG_FILENAME, VG_SHA256)):
+            if f"firmware/{name}" in entries and file_hash(folder / f"firmware/{name}") != digest.lower():
+                raise ValueError("Unrecognized firmware image: " + name)
     return dict(status="passed", version=VERSION, files_verified=len(entries),
                 firmware_included=with_firmware, usb_access=False)
 

@@ -14,12 +14,8 @@ from app.core.paths import DATA_ROOT, VERSION
 def try_lock(stream):
     """Take a non-blocking exclusive lock on the open file; False if another process holds it."""
     try:
-        if os.name == "nt":
-            import msvcrt
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        import fcntl
+        fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         return True
     except OSError:
         return False
@@ -42,8 +38,7 @@ def main():
             raise RuntimeError("Bundle verification requires the standalone executable")
         report = Path(args.verify_bundle).resolve()
         report.parent.mkdir(parents=True, exist_ok=True)
-        bundle = Path(sys.executable).parents[1] / "Resources" if sys.platform == "darwin" else Path(sys.executable).parent
-        report.write_text(json.dumps(verify_bundle(bundle), indent=2), encoding="utf-8")
+        report.write_text(json.dumps(verify_bundle(Path(sys.executable).parents[1] / "Resources"), indent=2), encoding="utf-8")
         return
     if args.self_test:
         from app.validation.selftest import run
@@ -76,10 +71,6 @@ def main():
             from app.desktop.window import show_window
             show_window(url, remote_can_close)
         raise SystemExit(0)
-    if os.name == "nt":
-        import ctypes
-        ctypes.windll.kernel32.CreateMutexW.restype = ctypes.c_void_p
-        app_mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\PrinterStudio.Running")
     service = PrinterService(DemoDevice() if args.demo else NativeDevice())
     server = make_server(service, args.port)
     def scan():

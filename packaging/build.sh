@@ -18,9 +18,9 @@ cp "$ICONSET/icon_256x256.png" "$ICONSET/icon_128x128@2x.png"
 iconutil -c icns "$ICONSET" -o packaging/printer.icns
 
 rm -rf build dist
-$PY -m PyInstaller --noconfirm packaging/PrinterStudio-macos.spec
+$PY -m PyInstaller --noconfirm packaging/PrinterStudio.spec
 APP="dist/Printer Studio.app"
-$PY packaging/bundle_manifest_macos.py
+$PY packaging/bundle_manifest.py
 codesign --force --deep --sign - "$APP"   # ad-hoc; replace with a Developer ID to distribute without a Gatekeeper prompt
 "$APP/Contents/MacOS/Printer Studio" --verify-bundle release/bundle-report.json
 "$APP/Contents/MacOS/Printer Studio" --self-test release/self-test.json

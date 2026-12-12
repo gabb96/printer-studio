@@ -1,3 +1,7 @@
+## 1.9.0 - macOS port
+
+- macOS-only port: libusb transport, `.app` packaging, ZIP-based self-update. Windows build removed.
+
 # Changelog
 
 ## 1.8.1

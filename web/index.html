@@ -7,7 +7,7 @@
     <div class="nav-label">WORKSPACE</div><a class="nav-item selected" href="#overview"><span>▣</span> My printer <i></i></a><a class="nav-item" href="#activity"><span>≡</span> Activity log</a>
     <div class="sidebar-bottom"><strong class="usage-title">Commercial use</strong><small>Commercial use requires prior permission from Vandriessche Guillaume.</small><a class="usage-contact" href="tel:+32499908293">+32 499 90 82 93</a><div>PRINTER STUDIO <span id="app-version">v1.8.1</span></div></div>
   </aside>
-  <main><header><span>PRINTER WORKSPACE <b>/</b> <span id="page-label">Overview</span></span><span class="local-pill"><i></i> LOCAL · USB</span></header>
+  <main><header><span>PRINTER WORKSPACE <b>/</b> <span id="page-label">Overview</span></span><span class="local-pill"><i></i> LOCAL · MAC · USB</span></header>
     <div id="demo-banner" class="demo-banner" hidden>DEMO MODE — Simulated printer. No USB commands are sent.</div>
     <div class="page-heading"><div><h1 id="page-title">My printer<span>.</span></h1><p id="page-description">Connect, inspect and manage your printer firmware.</p></div><button id="scan" class="button secondary"><span>⟳</span> Refresh detection</button></div>
     <div id="notice" role="status" class="notice" hidden></div>
@@ -25,7 +25,7 @@
     </section>
     </div>
     <section id="activity" class="card activity-card workspace-panel" hidden aria-label="Activity log"><div class="card-top"><div><span class="eyebrow">OPERATION TRACKING</span><h2>Activity log</h2></div><button id="export" class="text-button" disabled>↓ Export log</button></div><div id="job-status" class="job-status">No operation in progress</div><div id="steps-progress" class="steps-progress"></div><div id="events" class="events" aria-live="polite"><div class="empty-log"><span>≋</span><p>All quiet here.<small>Operation steps and results will appear here.</small></p></div></div></section>
-    <footer><span><i class="local-dot"></i> Runs locally · Windows / USB</span><span>DI-RS1 → DNP DS-RX1 / RX1HS</span></footer>
+    <footer><span><i class="local-dot"></i> Runs locally · Mac / USB</span><span class="port-credit">Mac port of the original Printer Studio by guillaumevd</span><span>DI-RS1 → DNP DS-RX1 / RX1HS</span></footer>
   </main>
 </div>
 <dialog id="confirm"><form method="dialog"><span class="eyebrow">CONFIRM FIRMWARE CHANGE</span><h2>Change printer firmware</h2><p id="confirm-info"></p><div class="confirm-note">Keep the printer powered on and connected via USB throughout the operation. Close other printer utilities. Keep this application open.</div><label class="check"><input id="ack" type="checkbox"> I have checked the printer and want to start this firmware change.</label><div class="dialog-actions"><button class="button secondary" value="cancel">Cancel</button><button id="confirm-start" type="button" class="button primary" disabled>Start firmware change</button></div></form></dialog>

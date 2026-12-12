@@ -1,5 +1,4 @@
-"""Frameless startup splash and a fully loaded maximized Windows workspace."""
-import ctypes
+"""Frameless startup splash and a fully loaded maximized macOS workspace."""
 import os
 import sys
 import threading
@@ -9,8 +8,6 @@ from app.core.paths import ROOT
 
 def page_ready(window):
     """True once the UI has finished initializing."""
-    if os.name == "nt":
-        return window.evaluate_js("document.body.dataset.ready === 'true'")
     # WKWebView enforces the page CSP on evaluate_js (no 'unsafe-eval'), so give
     # the UI a short fixed grace period after the load event instead.
     time.sleep(.6)
@@ -19,26 +16,19 @@ def page_ready(window):
 
 def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
     import webview
-    if os.name == "nt":
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Guillaume.PrinterStudio")
     controller = None
     handoff = threading.Event()
     cancelled = threading.Event()
 
     def set_icon(target):
-        if os.name == "nt":
-            from System.Drawing import Icon
-            target.native.Icon = Icon(str(ROOT / "web" / "assets" / "printer.ico"))
+        pass  # the app icon comes from the .app bundle
 
     def close_workspace():
         if not can_close():
             message = "An operation is in progress. Wait for it to finish before closing Printer Studio."
-            if os.name == "nt":
-                ctypes.windll.user32.MessageBoxW(None, message, "Printer Studio", 0x40)
-            elif sys.platform == "darwin":
-                import subprocess
-                subprocess.run(["osascript", "-e",
-                    'display alert "Printer Studio" message "' + message + '"'], check=False)
+            import subprocess
+            subprocess.run(["osascript", "-e",
+                'display alert "Printer Studio" message "' + message + '"'], check=False)
             return False
         return True
 
@@ -91,19 +81,6 @@ def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
         frameless=startup, resizable=not startup, easy_drag=startup,
         background_color="#f5f6f3", text_select=True, js_api=SplashAPI(controller) if controller else None)
     window.events.before_show += lambda: set_icon(window)
-    if startup and os.name == "nt":
-        def size_splash():
-            from System import Action
-            scale = window.native.scale_factor
-            window.resize(round(400 * scale), round(500 * scale))
-            def apply_size():
-                # Keep the splash hidden until its final size and position are set.
-                # WinForms completes DPI scaling during hidden initialization.
-                window.native.CenterToScreen()
-            if window.native.InvokeRequired:
-                window.native.Invoke(Action(apply_size))
-            else:
-                apply_size()
 
     def closing():
         if handoff.is_set():
@@ -123,8 +100,6 @@ def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
             if started.is_set():
                 return
             started.set()
-            if os.name == "nt":
-                size_splash()
             window.show()
             threading.Thread(target=controller.check, daemon=True).start()
             if update_test:
@@ -137,4 +112,4 @@ def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
                         time.sleep(.1)
                 threading.Thread(target=exercise, daemon=True).start()
         window.events.loaded += loaded
-    webview.start(gui="edgechromium" if os.name == "nt" else None, debug=False)
+    webview.start(gui=None, debug=False)

@@ -23,3 +23,7 @@ def catalog_entry():
     return dict(version=TARGET, name=NAME, sha256=SHA256, size=size,
                 available=error is None, error=error,
                 description="DNP 2.21 with DNP, DI Support and Citizen CY-02 media support. Printing with all three was confirmed on the converted DI-RS1. Keeps the DS-RX1 USB identity for existing drivers and Hot Folder; external software may continue to display RX1HS.")
+
+# NOR edition markers (mirrors native/firmware/VgRx1hs.cs)
+MARKER = b"DNP VG-RX1HS|02.21|MEDIA3|V1".ljust(32, b"\0")
+PREDECESSOR_SHIM = "D70A470B7408610E21188B02D208422B000952F4D10732108B05D2071F24E000D203422B0009D205422B00091C0427D41C03EC3C1C022FE01C022FD81C03EC2A"

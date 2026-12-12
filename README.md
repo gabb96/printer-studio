@@ -168,3 +168,11 @@ Both distributions contain a `bundle-manifest.json` covering every application f
 ```
 
 The desktop self-test also verifies the bundle, displays an unconverted simulated DI-RS1 01.02, runs the four-step conversion and verifies a DNP downgrade. Native protocol tests compile the actual bridge workflow against a simulated USB API; no vendor DLL is loaded by those tests.
+
+## macOS (experimental)
+
+Run `./Launch.command` (add `--demo` to simulate). Needs `brew install libusb`.
+The Mac build talks to the printer directly over libusb using the DNP command protocol
+(`app/printer/transports/macos.py`) instead of `cspstat64.dll`. Detection/reading is
+covered by tests against a fake link only; real flashing is disabled unless you set
+`PRINTER_STUDIO_MAC_FLASH=1`, because it has not been verified on hardware.

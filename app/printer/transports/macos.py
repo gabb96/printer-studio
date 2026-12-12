@@ -152,7 +152,7 @@ class Printer:
                     display_name="DNP VG-RX1HS" if edition == "VG-02.21" else "DI-RS1" if model == 91 else "DNP DS-RX1",
                     serial=self.text("INFO", "SERIAL_NUMBER") if normal else "",
                     cwd=self.text("TBL_RD", "Version") if normal else "",
-                    counter=count("MNT_RD", "COUNTER_P", 2) if normal else -1,
+                    counter=count("MNT_RD", "COUNTER_LIFE", 2) if normal else -1,
                     media=count("INFO", "MQTY", 4) if normal else -1,
                     capacity=count("INFO", "MQTY_DEFAULT", 4) if normal else -1)
 

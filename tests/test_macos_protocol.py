@@ -8,7 +8,7 @@ class FakeLink:
         self.sent, self.buf = [], b""
         self.answers = {("INFO", "FVER"): b"DS-RX1 02.10\r", ("STATUS", ""): b"0000\r",
                         ("INFO", "SERIAL_NUMBER"): b"SN123\r", ("TBL_RD", "Version"): b"CWD300\r",
-                        ("MNT_RD", "COUNTER_P"): b"CP00037299\r", ("INFO", "MQTY"): b"0000100\r",
+                        ("MNT_RD", "COUNTER_LIFE"): b"CL0043312\r", ("INFO", "MQTY"): b"0000100\r",
                         ("INFO", "MQTY_DEFAULT"): b"0000400\r"}
 
     def write(self, data, timeout=0):
@@ -37,7 +37,7 @@ class MacProtocol(unittest.TestCase):
         self.assertEqual((info["model"], info["firmware"], info["serial"], info["status"]),
                          (5, "DS-RX1 02.10", "SN123", IDLE_STATUS))
         self.assertEqual((info["counter"], info["media"], info["capacity"], info["cwd"]),
-                         (37299, 100, 400, "CWD300"))
+                         (43312, 100, 400, "CWD300"))
         self.assertEqual(info["edition"], "stock")
 
     def test_nor_range_guard(self):

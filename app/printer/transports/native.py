@@ -1,4 +1,4 @@
-"""Isolated Windows native transport and explicit simulation transport."""
+"""Isolated Windows native transport (PrinterBridge.exe + vendor DLL)."""
 import hashlib
 import json
 import os

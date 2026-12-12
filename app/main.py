@@ -11,6 +11,20 @@ from app.web.server import make_server
 from app.printer.service import PrinterService
 from app.core.paths import DATA_ROOT, VERSION
 
+def try_lock(stream):
+    """Take a non-blocking exclusive lock on the open file; False if another process holds it."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description="DI / DNP Printer Studio")
     parser.add_argument("--demo", action="store_true", help="Simulation without USB access")
@@ -36,37 +50,35 @@ def main():
     if args.update_test:
         args.demo, args.port = True, 8766
     # Retain the lock handle for the entire process, including pending writers.
+    from app.core.paths import user_data_dir
+    shared_locks = user_data_dir()
+    shared_locks.mkdir(parents=True, exist_ok=True)
+    (DATA_ROOT / "logs").mkdir(parents=True, exist_ok=True)
+    instance_lock = (shared_locks / ("demo.lock" if args.demo else "device.lock")).open("a+b")
+    instance_lock.seek(0)
+    if not try_lock(instance_lock):
+        url = f"http://127.0.0.1:{args.port}"
+        def remote_can_close():
+            try:
+                with urlopen(url + "/api/state", timeout=3) as response:
+                    state = json.load(response)
+                return (state.get("job") or {}).get("status") != "running"
+            except Exception:
+                return True  # Closing this viewer does not stop the existing server.
+        with urlopen(url + "/api/state", timeout=3) as response:
+            state = json.load(response)
+            if state.get("application") != "printer-studio" or state.get("version") != VERSION:
+                raise RuntimeError("An older instance is running. Close it before restarting.")
+        if args.browser:
+            webbrowser.open(url)
+        elif not args.no_browser:
+            from app.desktop.window import show_window
+            show_window(url, remote_can_close)
+        raise SystemExit(0)
     if os.name == "nt":
-        import msvcrt
-        (DATA_ROOT / "logs").mkdir(parents=True, exist_ok=True)
-        shared_locks = Path(os.environ["LOCALAPPDATA"]) / "Printer Studio"
-        shared_locks.mkdir(parents=True, exist_ok=True)
-        instance_lock = (shared_locks / ("demo.lock" if args.demo else "device.lock")).open("a+b")
-        instance_lock.seek(0)
-        try:
-            msvcrt.locking(instance_lock.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            url = f"http://127.0.0.1:{args.port}"
-            def remote_can_close():
-                try:
-                    with urlopen(url + "/api/state", timeout=3) as response:
-                        state = json.load(response)
-                    return (state.get("job") or {}).get("status") != "running"
-                except Exception:
-                    return True  # Closing this viewer does not stop the existing server.
-            with urlopen(url + "/api/state", timeout=3) as response:
-                state = json.load(response)
-                if state.get("application") != "printer-studio" or state.get("version") != VERSION:
-                    raise RuntimeError("An older instance is running. Close it before restarting.")
-            if args.browser:
-                webbrowser.open(url)
-            elif not args.no_browser:
-                from app.desktop.window import show_window
-                show_window(url, remote_can_close)
-            raise SystemExit(0)
-    import ctypes
-    ctypes.windll.kernel32.CreateMutexW.restype = ctypes.c_void_p
-    app_mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\PrinterStudio.Running")
+        import ctypes
+        ctypes.windll.kernel32.CreateMutexW.restype = ctypes.c_void_p
+        app_mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\PrinterStudio.Running")
     service = PrinterService(DemoDevice() if args.demo else NativeDevice())
     server = make_server(service, args.port)
     def scan():

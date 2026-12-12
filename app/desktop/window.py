@@ -1,9 +1,20 @@
 """Frameless startup splash and a fully loaded maximized Windows workspace."""
 import ctypes
 import os
+import sys
 import threading
 import time
 from app.core.paths import ROOT
+
+
+def page_ready(window):
+    """True once the UI has finished initializing."""
+    if os.name == "nt":
+        return window.evaluate_js("document.body.dataset.ready === 'true'")
+    # WKWebView enforces the page CSP on evaluate_js (no 'unsafe-eval'), so give
+    # the UI a short fixed grace period after the load event instead.
+    time.sleep(.6)
+    return True
 
 
 def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
@@ -21,9 +32,13 @@ def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
 
     def close_workspace():
         if not can_close():
-            ctypes.windll.user32.MessageBoxW(None,
-                "An operation is in progress. Wait for it to finish before closing Printer Studio.",
-                "Printer Studio", 0x40)
+            message = "An operation is in progress. Wait for it to finish before closing Printer Studio."
+            if os.name == "nt":
+                ctypes.windll.user32.MessageBoxW(None, message, "Printer Studio", 0x40)
+            elif sys.platform == "darwin":
+                import subprocess
+                subprocess.run(["osascript", "-e",
+                    'display alert "Printer Studio" message "' + message + '"'], check=False)
             return False
         return True
 
@@ -49,7 +64,7 @@ def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
                     if cancelled.is_set():
                         main.destroy()
                         return
-                    if main.evaluate_js("document.body.dataset.ready === 'true'"):
+                    if page_ready(main):
                         set_icon(main)
                         main.maximize()
                         main.show()
@@ -122,4 +137,4 @@ def show_window(url, can_close, startup=False, on_ready=None, update_test=None):
                         time.sleep(.1)
                 threading.Thread(target=exercise, daemon=True).start()
         window.events.loaded += loaded
-    webview.start(gui="edgechromium", debug=False)
+    webview.start(gui="edgechromium" if os.name == "nt" else None, debug=False)

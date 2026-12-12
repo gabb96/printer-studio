@@ -16,7 +16,44 @@ def file_hash(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def verify_macos_bundle(folder):
+    """folder = Printer Studio.app/Contents/Resources, holding bundle-manifest.json."""
+    folder = Path(folder).resolve()
+    manifest = json.loads((folder / "bundle-manifest.json").read_text(encoding="utf-8"))
+    if manifest["version"] != VERSION:
+        raise ValueError("Bundle version mismatch")
+    entries = manifest["files"]
+    with_firmware = manifest.get("firmware_included", True)
+    if not any(k.startswith("native/libusb-1") and k.endswith(".dylib") for k in entries):
+        raise ValueError("Missing required bundle entries: native/libusb")
+    required = {"web/index.html", "web/splash.html"}
+    if with_firmware:
+        required |= {f"firmware/{v}.bin" for v in VERSIONS} | {f"firmware/{DI_FILENAME}", f"firmware/{VG_FILENAME}"}
+    if not required.issubset(entries):
+        raise ValueError("Missing required bundle entries: " + ", ".join(sorted(required - entries.keys())))
+    for relative, expected in entries.items():
+        # PyInstaller links data directories into Contents/Frameworks; the manifest path itself must stay inside.
+        path = folder / relative
+        if ".." in Path(relative).parts or Path(relative).is_absolute() or not path.is_file():
+            raise ValueError("Missing or invalid bundle path: " + relative)
+        if path.stat().st_size != expected["size"] or file_hash(path) != expected["sha256"]:
+            raise ValueError("Bundle integrity mismatch: " + relative)
+    if with_firmware:
+        for version, digest in zip(VERSIONS, HASHES):
+            if file_hash(folder / f"firmware/{version}.bin") != digest.lower():
+                raise ValueError("Unrecognized firmware image: " + version)
+        if file_hash(folder / f"firmware/{DI_FILENAME}") != DI_SHA256.lower():
+            raise ValueError("Unrecognized original DI firmware image")
+        if file_hash(folder / f"firmware/{VG_FILENAME}") != VG_SHA256.lower():
+            raise ValueError("Unrecognized VG-RX1HS firmware image")
+    return dict(status="passed", version=VERSION, files_verified=len(entries),
+                firmware_included=with_firmware, usb_access=False)
+
+
 def verify_bundle(folder):
+    import sys
+    if sys.platform == "darwin":
+        return verify_macos_bundle(folder)
     folder = Path(folder).resolve()
     manifest = json.loads((folder / "bundle-manifest.json").read_text(encoding="utf-8"))
     if manifest["version"] != VERSION:

@@ -41,7 +41,7 @@ def make_server(service, port):
                 return self.send(200, service.snapshot().get("job"))
             relative = "index.html" if path == "/" else path.lstrip("/")
             file = (ROOT / "web" / relative).resolve()
-            if not file.is_relative_to(ROOT / "web") or not file.is_file():
+            if not file.is_relative_to((ROOT / "web").resolve()) or not file.is_file():
                 return self.send(404, {"error": "Page not found"})
             return self.send(200, file.read_bytes(), (mimetypes.guess_type(file.name)[0] or "application/octet-stream") + "; charset=utf-8")
 

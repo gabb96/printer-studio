@@ -11,6 +11,9 @@ from app.printer.transports import DemoDevice
 from app.printer.service import PrinterService
 from app.web.server import make_server
 
+FIRMWARE_PRESENT = all(x["available"] for x in catalog())
+NEEDS_FIRMWARE = unittest.skipUnless(FIRMWARE_PRESENT, "firmware images (gitignored) are not present in ./firmware")
+
 class FastDevice(DemoDevice):
     def flash(self, printer, target, path, emit):
         self.firmware = firmware_name(target)
@@ -33,6 +36,7 @@ class StudioTests(unittest.TestCase):
             time.sleep(.01)
         self.fail("Job did not terminate")
 
+    @NEEDS_FIRMWARE
     def test_catalog_integrity(self):
         self.assertTrue(all(x["available"] for x in catalog()))
         with self.assertRaises(ValueError): verify("../../unknown")
@@ -56,6 +60,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(plan("DS-RX1 02.21", "DI-RS1 01.02"), ["DI-RS1 01.02"])
         with self.assertRaises(ValueError): plan("DI-RS1 01.02", "DI-RS1 01.02")
 
+    @NEEDS_FIRMWARE
     def test_vg_install_and_stock_return(self):
         self.assertEqual(plan("DI-RS1 01.02", "VG-02.21"), VERSIONS + ["VG-02.21"])
         self.service.device.firmware = "DS-RX1 02.21"
@@ -66,6 +71,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.wait_job()["status"], "success")
         self.assertEqual(self.service.snapshot()["printers"][0]["edition"], "stock")
 
+    @NEEDS_FIRMWARE
     def test_vg_wrong_edition_rejected(self):
         self.service.device.firmware = "DS-RX1 02.21"
         self.service.device.flash = lambda *args: None
@@ -73,6 +79,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.wait_job()["status"], "error")
         self.assertTrue(self.service.interrupted)
 
+    @NEEDS_FIRMWARE
     def test_di_return_preserves_identity_and_checks_destination(self):
         self.service.device.firmware = "DS-RX1 02.21"
         self.service.start("DEMO-14002139", "DS-RX1 02.21", "DI-RS1 01.02")
@@ -81,6 +88,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.service.snapshot()["printers"][0]["model"], 91)
         self.assertEqual(self.service.snapshot()["printers"][0]["firmware"], "DI-RS1 01.02")
 
+    @NEEDS_FIRMWARE
     def test_downgrade_verified(self):
         self.service.device.firmware = "DS-RX1 02.21"
         self.service.start("DEMO-14002139", "DS-RX1 02.21", "02.04")
@@ -89,6 +97,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.service.snapshot()["printers"][0]["firmware"], "DS-RX1 02.04")
         self.assertFalse((self.service.logs / "active.json").exists())
 
+    @NEEDS_FIRMWARE
     def test_downgrade_failed_verification(self):
         self.service.device.firmware = "DS-RX1 02.21"
         self.service.device.flash = lambda *args: None
@@ -97,6 +106,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual((job["status"], job["completed"]), ("error", 0))
         self.assertTrue(self.service.interrupted)
 
+    @NEEDS_FIRMWARE
     def test_close_blocks_during_operation(self):
         self.service.lock.acquire()
         try:
@@ -108,6 +118,7 @@ class StudioTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "closing"):
             self.service.start("DEMO-14002139", "DI-RS1 01.02", "02.04")
 
+    @NEEDS_FIRMWARE
     def test_full_update_verified(self):
         self.service.start("DEMO-14002139", "DI-RS1 01.02", "02.21")
         job = self.wait_job()
@@ -127,6 +138,7 @@ class StudioTests(unittest.TestCase):
         printer["status"] = "0x00010002"
         with self.assertRaises(ValueError): self.service.validate([printer], printer["serial"], printer["firmware"])
 
+    @NEEDS_FIRMWARE
     def test_failed_verification_stops_chain(self):
         self.service.device.flash = lambda *args: None
         self.service.start("DEMO-14002139", "DI-RS1 01.02", "02.21")
@@ -142,6 +154,7 @@ class StudioTests(unittest.TestCase):
         finally:
             self.service.lock.release()
 
+    @NEEDS_FIRMWARE
     def test_http_di_restore_standard_confirmation(self):
         self.service.device.firmware = "DS-RX1 02.21"
         server = make_server(self.service, 0)

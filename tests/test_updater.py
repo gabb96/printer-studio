@@ -1,4 +1,5 @@
 import hashlib
+import sys
 import io
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ from app.desktop.startup import Startup, SplashAPI
 
 class UpdateTests(unittest.TestCase):
     def release(self):
-        name = 'PrinterStudio-Setup-1.4.1-x64.exe'
+        name = updater.installer_name('1.4.1')
         asset = dict(name=name, size=3, browser_download_url=f'https://github.com/{updater.REPOSITORY}/releases/download/v1.4.1/{name}')
         return dict(tag_name='v1.4.1', draft=False, prerelease=False, assets=[asset]), dict(version='1.4.1', filename=name, size=3, sha256=hashlib.sha256(b'abc').hexdigest())
 
@@ -25,7 +26,7 @@ class UpdateTests(unittest.TestCase):
         release['assets'][0]['browser_download_url'] = 'https://example.org/installer.exe'
         with self.assertRaises(ValueError): updater.validate_manifest(release, manifest)
         release, manifest = self.release()
-        for field, value in [('size', -1), ('filename', '../evil.exe'), ('version', '9.0.0'), ('sha256', 'bad')]:
+        for field, value in [('size', -1), ('filename', '../evil.bin'), ('version', '9.0.0'), ('sha256', 'bad')]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 updater.validate_manifest(release, dict(manifest, **{field: value}))
 
@@ -85,9 +86,11 @@ class UpdateTests(unittest.TestCase):
             startup.install_update()
             thread.assert_not_called()
 
+    @unittest.skipIf(sys.platform == 'darwin', 'Windows helper')
     def test_powershell_literal_quotes(self):
         self.assertEqual(updater.ps_literal("C:/O'Brien/$test.exe"), "'C:/O''Brien/$test.exe'")
 
+    @unittest.skipIf(sys.platform == 'darwin', 'Windows helper')
     def test_installer_helper_environment_and_dll_restore(self):
         for launch_error in (None, OSError("helper unavailable")):
             with self.subTest(error=launch_error), tempfile.TemporaryDirectory() as folder:
@@ -113,3 +116,29 @@ class UpdateTests(unittest.TestCase):
                     script = (Path(folder) / 'install-update.ps1').read_text(encoding='utf-8-sig')
                     self.assertIn('SHA256]::Create()', script)
                     self.assertNotIn('Get-FileHash', script)
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'macOS helper')
+class MacInstallerTests(unittest.TestCase):
+    def test_helper_script_swaps_bundle_after_verifying_hash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder).resolve()
+            app = folder / 'Printer Studio.app'
+            (app / 'Contents/MacOS').mkdir(parents=True)
+            archive = folder / 'update.zip'
+            archive.write_bytes(b'verified')
+            update = dict(version='9.9.9', sha256=hashlib.sha256(b'verified').hexdigest())
+            with patch('sys.frozen', True, create=True), \
+                 patch('sys.executable', str(app / 'Contents/MacOS/Printer Studio')), \
+                 patch.object(updater.subprocess, 'Popen') as launch:
+                updater.launch_installer(archive, update)
+            script = (folder / 'install-update.sh').read_text()
+            self.assertIn('shasum -a 256', script)
+            self.assertIn(update['sha256'], script)
+            self.assertIn('ditto -x -k', script)
+            self.assertIn('open -n', script)
+            self.assertEqual(launch.call_args.args[0][0], '/bin/bash')
+            with patch('sys.frozen', True, create=True), \
+                 patch('sys.executable', str(app / 'Contents/MacOS/Printer Studio')), \
+                 self.assertRaises(ValueError):
+                updater.launch_installer(archive, dict(update, sha256='0' * 64))

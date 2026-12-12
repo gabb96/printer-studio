@@ -2,6 +2,8 @@
 import hashlib
 import ctypes
 import json
+import platform
+import shlex
 import os
 from pathlib import Path
 import re
@@ -12,9 +14,17 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from app.core.paths import DATA_ROOT, VERSION
 
-REPOSITORY = "guillaumevd/printer-studio"
+MACOS = sys.platform == "darwin"
+# Windows builds track the original project; the macOS port is released from this fork.
+REPOSITORY = "gabb96/printer-studio" if MACOS else "guillaumevd/printer-studio"
 API_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 MAX_INSTALLER = 512 * 1024 * 1024
+
+
+def installer_name(version):
+    if MACOS:
+        return f"PrinterStudio-{version}-macos-{platform.machine()}.zip"
+    return f"PrinterStudio-Setup-{version}-x64.exe"
 
 
 def version_tuple(value):
@@ -44,7 +54,7 @@ def release_asset(release, name):
 def validate_manifest(release, manifest):
     version = release["tag_name"].lstrip("v")
     version_tuple(version)
-    name = f"PrinterStudio-Setup-{version}-x64.exe"
+    name = installer_name(version)
     if manifest.get("version") != version or manifest.get("filename") != name:
         raise ValueError("Release manifest does not match its tag")
     if not re.fullmatch(r"[a-fA-F0-9]{64}", str(manifest.get("sha256", ""))):
@@ -113,6 +123,8 @@ def launch_installer(installer, update, test_report=None):
     """A detached helper waits for this process before replacing application files."""
     if not getattr(sys, "frozen", False):
         raise RuntimeError("Install updates from the standalone application")
+    if MACOS:
+        return launch_macos_installer(installer, update, test_report)
     executable = Path(sys.executable).resolve()
     installer = Path(installer).resolve()
     if hashlib.sha256(installer.read_bytes()).hexdigest() != update["sha256"]:
@@ -164,3 +176,44 @@ try {{
                              stdin=subprocess.DEVNULL, stdout=output, stderr=output)
     finally:
         kernel32.SetDllDirectoryW(previous.value or None)
+
+
+def launch_macos_installer(installer, update, test_report=None):
+    """Swap the .app bundle from a verified zip once this process has exited."""
+    installer = Path(installer).resolve()
+    if hashlib.sha256(installer.read_bytes()).hexdigest() != update["sha256"]:
+        raise ValueError("Installer checksum changed before installation")
+    app = Path(sys.executable).resolve().parents[2]  # Printer Studio.app/Contents/MacOS/<exe>
+    if app.suffix != ".app":
+        raise RuntimeError("Not running from an application bundle")
+    folder = installer.parent
+    stage = folder / "staged"
+    result = folder / "handoff-result.json"
+    relaunch = "/usr/bin/open -n " + shlex.quote(str(app))
+    if test_report:
+        relaunch += " --args --self-test " + shlex.quote(str(Path(test_report).resolve()))
+    script = folder / "install-update.sh"
+    q = shlex.quote
+    script.write_text(f"""#!/bin/bash
+set -u
+fail() {{ printf '{{"status":"failed","error":"%s"}}' "$1" > {q(str(result))}
+  /usr/bin/osascript -e 'display alert "Printer Studio" message "Update installation failed. Your printer firmware was not changed."' >/dev/null 2>&1
+  exit 1; }}
+while kill -0 {os.getpid()} 2>/dev/null; do sleep 0.5; done
+[ "$(/usr/bin/shasum -a 256 {q(str(installer))} | cut -d' ' -f1)" = {q(update['sha256'])} ] || fail "Installer checksum mismatch"
+rm -rf {q(str(stage))}; mkdir -p {q(str(stage))}
+/usr/bin/ditto -x -k {q(str(installer))} {q(str(stage))} || fail "Unable to unpack update"
+new={q(str(stage))}/"Printer Studio.app"
+[ -d "$new" ] || fail "Update does not contain the application"
+backup={q(str(app))}.previous
+rm -rf "$backup"
+mv {q(str(app))} "$backup" || fail "Unable to replace the application"
+if ! mv "$new" {q(str(app))}; then mv "$backup" {q(str(app))}; fail "Unable to install the application"; fi
+rm -rf "$backup"
+printf '{{"status":"installed","version":"%s"}}' {q(update['version'])} > {q(str(result))}
+{relaunch}
+""", encoding="utf-8")
+    script.chmod(0o755)
+    with (folder / "helper.log").open("ab") as output:
+        subprocess.Popen(["/bin/bash", str(script)], cwd=str(folder), stdin=subprocess.DEVNULL,
+                         stdout=output, stderr=output, start_new_session=True)

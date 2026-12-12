@@ -4,8 +4,7 @@ The Windows build goes through DNP's closed cspstat64.dll. This module speaks
 the same printer-side protocol directly, as documented by the open-source
 Gutenprint DNP backend (backend_dnpds40.c) plus the NOR-read command already
 used by native/firmware/DiRestore.cs. It is verified against a fake link in
-tests, NOT yet against a real printer, so flashing is opt-in:
-set PRINTER_STUDIO_MAC_FLASH=1 to allow it.
+tests, not yet against a real printer.
 
 Wire format: a 32-byte command  ESC 'P' | arg1[6] | arg2[16] | arg3[8]
 (space padded; arg3 = decimal length of an optional payload that follows).
@@ -162,13 +161,27 @@ class MacDevice:
     demo = False
 
     @staticmethod
+    def _backend():
+        import usb.backend.libusb1 as libusb1
+        bundled = sorted((ROOT / "native").glob("libusb-1*.dylib"))
+        if bundled:
+            return libusb1.get_backend(find_library=lambda _name: str(bundled[0]))
+        for candidate in ("/opt/homebrew/lib/libusb-1.0.dylib", "/usr/local/lib/libusb-1.0.dylib"):
+            if os.path.exists(candidate):
+                return libusb1.get_backend(find_library=lambda _name, c=candidate: c)
+        return libusb1.get_backend()
+
+    @staticmethod
     def _find():
         try:
             import usb.core
         except ImportError as exc:
             raise RuntimeError("Install USB support: pip install pyusb") from exc
+        backend = MacDevice._backend()
+        if backend is None:
+            raise RuntimeError("libusb not found. Install it with: brew install libusb")
         try:
-            return list(usb.core.find(find_all=True, idVendor=DNP_VENDOR_ID) or [])
+            return list(usb.core.find(find_all=True, idVendor=DNP_VENDOR_ID, backend=backend) or [])
         except usb.core.NoBackendError as exc:
             raise RuntimeError("libusb not found. Install it with: brew install libusb") from exc
 
@@ -212,9 +225,6 @@ class MacDevice:
         return None
 
     def flash(self, printer, target, path, emit):
-        if os.environ.get("PRINTER_STUDIO_MAC_FLASH") != "1":
-            raise RuntimeError("Firmware transfer on macOS is unverified on hardware. "
-                               "Set PRINTER_STUDIO_MAC_FLASH=1 to enable it. No data was sent.")
         payload = open(path, "rb").read()
         payload += b"\0" * (-len(payload) % 4)  # the protocol requires 4-byte multiples
         link = self._open(self._find())

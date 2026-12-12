@@ -42,7 +42,8 @@ def main():
             raise RuntimeError("Bundle verification requires the standalone executable")
         report = Path(args.verify_bundle).resolve()
         report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(json.dumps(verify_bundle(Path(sys.executable).parent), indent=2), encoding="utf-8")
+        bundle = Path(sys.executable).parents[1] / "Resources" if sys.platform == "darwin" else Path(sys.executable).parent
+        report.write_text(json.dumps(verify_bundle(bundle), indent=2), encoding="utf-8")
         return
     if args.self_test:
         from app.validation.selftest import run

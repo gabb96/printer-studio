@@ -15,3 +15,6 @@ firmware/*.bin
 native/*.dll
 native/*.exe
 native/checksums.json
+.venv/
+.build-venv/
+packaging/printer.icns

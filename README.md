@@ -169,10 +169,16 @@ Both distributions contain a `bundle-manifest.json` covering every application f
 
 The desktop self-test also verifies the bundle, displays an unconverted simulated DI-RS1 01.02, runs the four-step conversion and verifies a DNP downgrade. Native protocol tests compile the actual bridge workflow against a simulated USB API; no vendor DLL is loaded by those tests.
 
-## macOS (experimental)
+## macOS
 
-Run `./Launch.command` (add `--demo` to simulate). Needs `brew install libusb`.
-The Mac build talks to the printer directly over libusb using the DNP command protocol
-(`app/printer/transports/macos.py`) instead of `cspstat64.dll`. Detection/reading is
-covered by tests against a fake link only; real flashing is disabled unless you set
-`PRINTER_STUDIO_MAC_FLASH=1`, because it has not been verified on hardware.
+A native Apple-silicon/Intel Mac build replaces the Windows installer.
+
+- **Run from source:** `./Launch.command` (add `--demo` to simulate). Needs `brew install libusb`.
+- **Build the app:** `packaging/build-macos.sh` runs the tests, builds `Printer Studio.app` (libusb bundled),
+  verifies it, ad-hoc signs it and writes `release/PrinterStudio-<version>-macos-<arch>.zip` plus
+  `update-manifest.json`. Put the firmware images in `./firmware/` first to bundle them.
+- **Updates:** the app checks this fork's latest GitHub Release for the matching `.zip` and swaps its own bundle after verifying the SHA-256.
+- **USB:** `app/printer/transports/macos.py` speaks the DNP command protocol directly over libusb
+  (no `cspstat64.dll`). It is tested against a simulated printer only; it has not been run against a real
+  printer. Test with detection first and keep the printer powered and connected during any firmware change.
+- The ad-hoc signature is not notarized: if macOS blocks a downloaded copy, right-click the app and choose Open.

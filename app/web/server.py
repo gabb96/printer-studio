@@ -3,11 +3,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
 import secrets
+import socketserver
 from urllib.parse import urlsplit
 from app.core.paths import ROOT
 from app.firmware.catalog import catalog
 from app.firmware.di_support import status as di_restore_status
 from app.core.paths import VERSION
+
+class LoopbackServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        # HTTPServer.server_bind() calls socket.getfqdn(); on macOS that reverse
+        # lookup can stall and trigger a Local Network prompt. Loopback needs neither.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.socket.getsockname()[1]
+
 
 def make_server(service, port):
     token = secrets.token_urlsafe(32)
@@ -72,4 +83,4 @@ def make_server(service, port):
                 return self.send(409, {"error": str(exc)})
             except Exception as exc:
                 return self.send(500, {"error": str(exc)})
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return LoopbackServer(("127.0.0.1", port), Handler)

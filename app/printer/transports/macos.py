@@ -13,6 +13,7 @@ Replies are an 8-digit ASCII length, then that many bytes.
 import hashlib
 import os
 import time
+from pathlib import Path
 
 from app.firmware.catalog import firmware_name
 from app.core.paths import ROOT
@@ -161,14 +162,35 @@ class MacDevice:
     demo = False
 
     @staticmethod
+    def _candidates():
+        found = [str(p) for p in sorted((ROOT / "native").glob("libusb-1*.dylib"))]
+        found += [str(p) for pattern in ("/opt/homebrew/lib", "/usr/local/lib", "/opt/local/lib")
+                  for p in sorted(Path(pattern).glob("libusb-1*.dylib"))]
+        try:
+            import subprocess
+            prefix = subprocess.run(["brew", "--prefix", "libusb"], capture_output=True, text=True, timeout=10).stdout.strip()
+            if prefix:
+                found += [str(p) for p in sorted((Path(prefix) / "lib").glob("libusb-1*.dylib"))]
+        except Exception:
+            pass
+        return list(dict.fromkeys(found))
+
+    @staticmethod
     def _backend():
+        """First libusb that actually loads; remembers why the others did not."""
+        import ctypes
         import usb.backend.libusb1 as libusb1
-        bundled = sorted((ROOT / "native").glob("libusb-1*.dylib"))
-        if bundled:
-            return libusb1.get_backend(find_library=lambda _name: str(bundled[0]))
-        for candidate in ("/opt/homebrew/lib/libusb-1.0.dylib", "/usr/local/lib/libusb-1.0.dylib"):
-            if os.path.exists(candidate):
-                return libusb1.get_backend(find_library=lambda _name, c=candidate: c)
+        MacDevice.load_errors = []
+        for candidate in MacDevice._candidates():
+            try:
+                ctypes.CDLL(candidate)
+            except OSError as exc:
+                MacDevice.load_errors.append(f"{candidate}: {exc}")
+                continue
+            backend = libusb1.get_backend(find_library=lambda _name, c=candidate: c)
+            if backend is not None:
+                return backend
+            MacDevice.load_errors.append(f"{candidate}: loaded but pyusb rejected it")
         return libusb1.get_backend()
 
     @staticmethod
@@ -179,7 +201,8 @@ class MacDevice:
             raise RuntimeError("Install USB support: pip install pyusb") from exc
         backend = MacDevice._backend()
         if backend is None:
-            raise RuntimeError("libusb not found. Install it with: brew install libusb")
+            detail = "; ".join(MacDevice.load_errors) or "no libusb-1.0 dylib found"
+            raise RuntimeError("libusb could not be loaded (" + detail + "). Install it with: brew install libusb")
         try:
             return list(usb.core.find(find_all=True, idVendor=DNP_VENDOR_ID, backend=backend) or [])
         except usb.core.NoBackendError as exc:
